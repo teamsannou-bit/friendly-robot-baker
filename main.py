@@ -9,12 +9,39 @@ Standard library only; no network.
 """
 import os
 import shutil
+import struct
 import sys
+
+
+def png_dimensions(path: str) -> tuple[int, int]:
+    """Read width and height from a PNG file's IHDR chunk (stdlib only).
+
+    Raises ValueError if the file is not a PNG or its IHDR is truncated.
+    """
+    with open(path, "rb") as f:
+        header = f.read(33)
+    if len(header) < 33 or header[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG file")
+    if header[12:16] != b"IHDR":
+        raise ValueError("PNG has no IHDR chunk first")
+    width, height = struct.unpack(">II", header[16:24])
+    return width, height
 
 
 def main() -> int:
     here = os.path.dirname(os.path.abspath(__file__))
     src = os.path.join(here, "entry.png")
+    try:
+        width, height = png_dimensions(src)
+    except (OSError, ValueError) as exc:
+        print(f"entry.png is not a readable PNG: {exc}", file=sys.stderr)
+        return 1
+    if (width, height) != (1024, 1024):
+        print(
+            f"entry.png is {width}x{height}, expected 1024x1024",
+            file=sys.stderr,
+        )
+        return 1
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
     os.makedirs(out_dir, exist_ok=True)
     dst = os.path.join(out_dir, "entry.png")
